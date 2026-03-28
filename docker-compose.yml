@@ -1,0 +1,115 @@
+version: '3.8'
+services:
+
+  mysql:
+    image: mysql:8.0
+    container_name: foodie-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root1234
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks: [foodie-net]
+    healthcheck:
+      test: ["CMD","mysqladmin","ping","-h","localhost","-uroot","-proot1234"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  eureka-server:
+    build: ./eureka-server
+    container_name: foodie-eureka
+    ports: ["8761:8761"]
+    networks: [foodie-net]
+    healthcheck:
+      test: ["CMD","curl","-f","http://localhost:8761/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: foodie-gateway
+    ports: ["8080:8080"]
+    environment:
+      EUREKA_URI: http://eureka-server:8761/eureka
+      JWT_SECRET: foodie-secret-key-foodie-secret-key-123456
+    depends_on:
+      eureka-server: {condition: service_healthy}
+    networks: [foodie-net]
+
+  user-service:
+    build: ./user-service
+    container_name: foodie-user
+    ports: ["8081:8081"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/foodie_users?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root1234
+      EUREKA_URI: http://eureka-server:8761/eureka
+      JWT_SECRET: foodie-secret-key-foodie-secret-key-123456
+    depends_on:
+      mysql: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+    networks: [foodie-net]
+
+  restaurant-service:
+    build: ./restaurant-service
+    container_name: foodie-restaurant
+    ports: ["8082:8082"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/foodie_restaurants?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root1234
+      EUREKA_URI: http://eureka-server:8761/eureka
+    depends_on:
+      mysql: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+    networks: [foodie-net]
+
+  order-service:
+    build: ./order-service
+    container_name: foodie-order
+    ports: ["8083:8083"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/foodie_orders?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root1234
+      EUREKA_URI: http://eureka-server:8761/eureka
+    depends_on:
+      mysql: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+    networks: [foodie-net]
+
+  payment-service:
+    build: ./payment-service
+    container_name: foodie-payment
+    ports: ["8084:8084"]
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/foodie_payments?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root1234
+      EUREKA_URI: http://eureka-server:8761/eureka
+    depends_on:
+      mysql: {condition: service_healthy}
+      eureka-server: {condition: service_healthy}
+    networks: [foodie-net]
+
+  notification-service:
+    build: ./notification-service
+    container_name: foodie-notification
+    ports: ["8085:8085"]
+    environment:
+      EUREKA_URI: http://eureka-server:8761/eureka
+    depends_on:
+      eureka-server: {condition: service_healthy}
+    networks: [foodie-net]
+
+volumes:
+  mysql_data:
+networks:
+  foodie-net:
+    driver: bridge
